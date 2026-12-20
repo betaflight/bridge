@@ -110,15 +110,42 @@ static void usb_lib_task(void *arg)
 // net -> FC. Drains the bridge and forwards to the open VCP.
 static void usb_tx_task(void *arg)
 {
-    static uint8_t buf[512];
+    static uint8_t pop_buf[512];
+    static uint8_t line_buf[512];
+    size_t line_len = 0;
+    bool at_line_start = true;
+
     while (1) {
-        size_t n = bridge_net_to_usb_pop(buf, sizeof(buf), 100);
-        if (n == 0 || !s_connected || s_cdc_dev == NULL) {
+        // Wait 10ms if we already have partial characters (like 'G'), else 100ms
+        uint32_t wait_ms = (line_len > 0) ? 10 : 100;
+        size_t n = bridge_net_to_usb_pop(pop_buf, sizeof(pop_buf), wait_ms);
+
+        if (!s_connected || s_cdc_dev == NULL) {
+            line_len = 0;
+            at_line_start = true;
             continue;
         }
-        esp_err_t err = cdc_acm_host_data_tx_blocking(s_cdc_dev, buf, n, USB_RX_TX_TIMEOUT_MS);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "tx to FC failed: %s", esp_err_to_name(err));
+
+        for (size_t i = 0; i < n && line_len < sizeof(line_buf) - 1; i++) {
+            uint8_t b = pop_buf[i];
+            if (b == '\r' || b == '\n') {
+                if (!at_line_start) {
+                    line_buf[line_len++] = '\n';
+                    at_line_start = true;
+                }
+            } else {
+                line_buf[line_len++] = b;
+                at_line_start = false;
+            }
+        }
+
+        // Flush as a SINGLE USB transfer once we have a complete line OR the 10ms timeout expired
+        if (line_len > 0 && (at_line_start || n == 0)) {
+            esp_err_t err = cdc_acm_host_data_tx_blocking(s_cdc_dev, line_buf, line_len, 200);
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG, "tx to FC failed: %s", esp_err_to_name(err));
+            }
+            line_len = 0;
         }
     }
 }

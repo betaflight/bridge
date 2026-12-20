@@ -19,6 +19,9 @@
  * If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+
 #include "http_status.h"
 #include "usb_cdc_host.h"
 #include "tcp_server.h"
@@ -33,7 +36,9 @@
 #include "bridge.h"
 #include "version.h"
 #include "bridge_mdns.h"
+#include "cpu_temperature.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -247,6 +252,7 @@ static const char PAGE[] =
     "<button id=\"lang\" class=\"sec lang\" type=\"button\" onclick=\"toggleLang()\">CN</button>"
     "<div class=\"logo\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1294.4 308.4\"><g><path fill=\"#FFBB00\" d=\"M453.2,141h36.3c17.5,0,17.7,9.9,15.3,16.6c-2.4,6.7-6.9,10.3-12.8,13c5.2,2,9.1,6.8,5.7,16.5 c-4.7,13.3-18.7,20.2-30.4,20.2h-37.6L453.2,141z M455.8,191.5h12c4.3,0,8.4-1.2,10.2-6.3c1.4-3.9-0.2-6-5-6h-12.8L455.8,191.5z M464.5,166.8h10.8c4.3,0,7.4-1.2,8.9-5.5c1.2-3.3-1.2-4.6-5.4-4.6h-10.8L464.5,166.8z\"/><path fill=\"#FFBB00\" d=\"M523.1,141H578l-6,17h-34.5l-2.9,8.3h31.3l-5.6,15.8H529l-2.9,8.3h35.5l-6,17h-55.9L523.1,141z\"/><path fill=\"#FFBB00\" d=\"M597.4,158h-18.6l6-17h57.6l-6,17h-18.6l-17.5,49.3h-20.4L597.4,158z\"/><path fill=\"#FFBB00\" d=\"M661.3,141h20l0.7,66.3h-21.2l0.6-9.5h-21.1l-6.3,9.5h-20.5L661.3,141z M662.2,183.6l1.3-20.4h-0.2l-13.7,20.4 H662.2z\"/><path fill=\"#fff\" d=\"M711,141h51.3l-6,17h-30.9l-2.9,8.3h26.5l-5.6,15.8h-26.5l-9,25.3h-20.4L711,141z\"/><path fill=\"#fff\" d=\"M770,141h20.4L773,190.3h29.4l-6,17h-49.8L770,141z\"/><path fill=\"#fff\" d=\"M827.2,141h20.4l-23.5,66.3h-20.4L827.2,141z\"/><path fill=\"#fff\" d=\"M886.3,200.6c-6.6,5.9-14.6,8.4-21.8,8.4c-19.6,0-26.3-15.2-19.6-34.1c9-25.3,30.3-35.4,45.3-35.4 c16.9,0,24.3,9.2,21.8,24.8h-19.6c1-4.8-1.9-8.3-6.7-8.3c-14,0-18.8,14.8-20.4,19.3c-2.2,6.2-3.5,17.1,8.9,17.1 c4.7,0,10.4-2.4,13.2-7.3h-9l5-14.2h27.1l-12.9,36.5h-12.9L886.3,200.6z\"/><path fill=\"#fff\" d=\"M932.5,141h20.4l-8.2,23h19.1l8.2-23h20.4L969,207.3h-20.4l9.3-26.3h-19.1l-9.3,26.3h-20.4L932.5,141z\"/><path fill=\"#fff\" d=\"M1011.9,158h-18.6l6-17h57.6l-6,17h-18.6l-17.5,49.3h-20.4L1011.9,158z\"/></g><path fill=\"#FFBB00\" d=\"M363.6,193.1c-15.2-6.4-26-15.9-36.9-20c5.7-2.5,11-6.1,14.3-9.2c3.6-3.4,4.7-7.7,4.5-11.8 c11.3,7.7,24.7,8.2,31.5,8.6c7.1,0.4,13.8,1.8,15.2,5.2c0,0,2.2-38.4-76.9-63.9c0,0,23.6,10.7,31,19.3c0,0-8.4-0.5-11.9,4.9 c-1.8,2.7-2.2,6.9-0.6,11.5c-1.3-0.2-2.8-0.4-4.4-0.5L203.8,67.7L217,96.1l-12.4-4.3l3.7,7c0.1,0.1,5.2,10,17.3,31.1 c9.5,16.6,26.5,24.9,49,23.9c0.8,0,1.8-0.1,2.8-0.2c5.7-0.4,14.5-1.2,23-2c-0.6,3.1-0.5,6.8,0.3,11.3c1,5.2,3.1,8.5,5.8,10.6 c-6.7,3.2-12.8,9.4-15.5,16.8c0,0,0,0,0,0c-1.9,4.6-2.4,10.2-0.1,16.7c0,0,0,0.1,0,0.1c0.5,1.3,1,2.6,1.8,4c0.7,1.3,1.6,2.6,2.7,3.7 c14,16.6,48,13.9,69.4,4.9c0.3-0.1,0.6-0.2,0.9-0.4c1.7-0.7,3.4-1.5,5.1-2.3c0.3-0.2,0.7-0.3,1-0.5c1.8-0.9,3.6-1.8,5.4-2.9 c21.3-12.4,28.3-26.9,28.3-26.9S384.2,201.8,363.6,193.1z M369,136.1c6,2.6,15.3,17.6,15.3,17.6c-7.7-1.2-23.1-6.2-24.7-12 S363,133.4,369,136.1z M349.2,210.5c0,0,1.6,5-0.3,11.5c-2.1,0.6-4.4,1.1-6.7,1.5C345.9,220.7,349.2,216.5,349.2,210.5z M245.5,114.4l54.5,31c-10,1-20.6,1.9-25.9,2.2c-8.1,0.4-15.4-0.6-21.8-2.8c-9.3-3.3-16.5-9.3-21.5-17.9 c-6.2-10.8-10.5-18.7-13.3-23.8l11.3,3.9l-11.3-24.3l99.1,55c-2.7,0.4-5.4,1.2-7.8,2.4L245.5,114.4z M303.4,153.1 c3.9-18.4,27.5-12.6,27.5-12.6c-8.6-0.2-13.6,2.2-16.1,5.6c-3.7,5.1,0.9,9,0.9,9c-1.3-0.2-2.4-0.6-3.2-1.2c0,0.1,0,0.2,0,0.2 c2,7.1,7.8,9,7.8,9c-2.2,0.3-4.1,0.2-5.7-0.2c1.3,3,3,5.2,4.2,5.7c-5.2,0-7.9,1.2-9.9,2C304.8,167.8,301.7,161.1,303.4,153.1z M319.6,193.4c0,0-8.6,10.7-27,10.7c-1.1-4.2-0.7-8.4,0.3-12.1C298.7,195.8,307.5,198,319.6,193.4z M304,218.3 c7.9-1.8,18-6.2,27.6-17.1c0,0-1.1,11.8-10,23c-4-0.5-8.1-1.5-12-3.1C307.6,220.3,305.7,219.3,304,218.3z M378.4,208.7 c-1.1-2.9-1.6-8.7-1.6-8.7c6.6,0.6,14.6-2.1,14.6-2.1C386.1,204.4,378.4,208.7,378.4,208.7z\"/></svg></div>"
     "<div class=\"tag\">USB-host &#8596; WiFi bridge for Betaflight [" BRIDGE_VERSION "]</div>"
+    "<div class=\"card\"><h3>Boot Partition</h3><button onclick=\"fetch('/switch-ota',{method:'POST'}).then(r=>r.text()).then(t=>alert(t))\">Switch to OpenNeato (OTA 1)</button></div>"
     TAB_HTML
     "<div class=\"pane\" id=\"p-status\"><div class=\"card\"><table>"
     "<tr><td class=\"k\">FC (USB VCP)</td><td id=\"usb\">…</td></tr>"
@@ -408,6 +414,7 @@ static const char PAGE[] =
     "</style></head><body><div class=\"wrap\">"
     "<div class=\"logo\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1294.4 308.4\"><g><path fill=\"#FFBB00\" d=\"M453.2,141h36.3c17.5,0,17.7,9.9,15.3,16.6c-2.4,6.7-6.9,10.3-12.8,13c5.2,2,9.1,6.8,5.7,16.5 c-4.7,13.3-18.7,20.2-30.4,20.2h-37.6L453.2,141z M455.8,191.5h12c4.3,0,8.4-1.2,10.2-6.3c1.4-3.9-0.2-6-5-6h-12.8L455.8,191.5z M464.5,166.8h10.8c4.3,0,7.4-1.2,8.9-5.5c1.2-3.3-1.2-4.6-5.4-4.6h-10.8L464.5,166.8z\"/><path fill=\"#FFBB00\" d=\"M523.1,141H578l-6,17h-34.5l-2.9,8.3h31.3l-5.6,15.8H529l-2.9,8.3h35.5l-6,17h-55.9L523.1,141z\"/><path fill=\"#FFBB00\" d=\"M597.4,158h-18.6l6-17h57.6l-6,17h-18.6l-17.5,49.3h-20.4L597.4,158z\"/><path fill=\"#FFBB00\" d=\"M661.3,141h20l0.7,66.3h-21.2l0.6-9.5h-21.1l-6.3,9.5h-20.5L661.3,141z M662.2,183.6l1.3-20.4h-0.2l-13.7,20.4 H662.2z\"/><path fill=\"#fff\" d=\"M711,141h51.3l-6,17h-30.9l-2.9,8.3h26.5l-5.6,15.8h-26.5l-9,25.3h-20.4L711,141z\"/><path fill=\"#fff\" d=\"M770,141h20.4L773,190.3h29.4l-6,17h-49.8L770,141z\"/><path fill=\"#fff\" d=\"M827.2,141h20.4l-23.5,66.3h-20.4L827.2,141z\"/><path fill=\"#fff\" d=\"M886.3,200.6c-6.6,5.9-14.6,8.4-21.8,8.4c-19.6,0-26.3-15.2-19.6-34.1c9-25.3,30.3-35.4,45.3-35.4 c16.9,0,24.3,9.2,21.8,24.8h-19.6c1-4.8-1.9-8.3-6.7-8.3c-14,0-18.8,14.8-20.4,19.3c-2.2,6.2-3.5,17.1,8.9,17.1 c4.7,0,10.4-2.4,13.2-7.3h-9l5-14.2h27.1l-12.9,36.5h-12.9L886.3,200.6z\"/><path fill=\"#fff\" d=\"M932.5,141h20.4l-8.2,23h19.1l8.2-23h20.4L969,207.3h-20.4l9.3-26.3h-19.1l-9.3,26.3h-20.4L932.5,141z\"/><path fill=\"#fff\" d=\"M1011.9,158h-18.6l6-17h57.6l-6,17h-18.6l-17.5,49.3h-20.4L1011.9,158z\"/></g><path fill=\"#FFBB00\" d=\"M363.6,193.1c-15.2-6.4-26-15.9-36.9-20c5.7-2.5,11-6.1,14.3-9.2c3.6-3.4,4.7-7.7,4.5-11.8 c11.3,7.7,24.7,8.2,31.5,8.6c7.1,0.4,13.8,1.8,15.2,5.2c0,0,2.2-38.4-76.9-63.9c0,0,23.6,10.7,31,19.3c0,0-8.4-0.5-11.9,4.9 c-1.8,2.7-2.2,6.9-0.6,11.5c-1.3-0.2-2.8-0.4-4.4-0.5L203.8,67.7L217,96.1l-12.4-4.3l3.7,7c0.1,0.1,5.2,10,17.3,31.1 c9.5,16.6,26.5,24.9,49,23.9c0.8,0,1.8-0.1,2.8-0.2c5.7-0.4,14.5-1.2,23-2c-0.6,3.1-0.5,6.8,0.3,11.3c1,5.2,3.1,8.5,5.8,10.6 c-6.7,3.2-12.8,9.4-15.5,16.8c0,0,0,0,0,0c-1.9,4.6-2.4,10.2-0.1,16.7c0,0,0,0.1,0,0.1c0.5,1.3,1,2.6,1.8,4c0.7,1.3,1.6,2.6,2.7,3.7 c14,16.6,48,13.9,69.4,4.9c0.3-0.1,0.6-0.2,0.9-0.4c1.7-0.7,3.4-1.5,5.1-2.3c0.3-0.2,0.7-0.3,1-0.5c1.8-0.9,3.6-1.8,5.4-2.9 c21.3-12.4,28.3-26.9,28.3-26.9S384.2,201.8,363.6,193.1z M369,136.1c6,2.6,15.3,17.6,15.3,17.6c-7.7-1.2-23.1-6.2-24.7-12 S363,133.4,369,136.1z M349.2,210.5c0,0,1.6,5-0.3,11.5c-2.1,0.6-4.4,1.1-6.7,1.5C345.9,220.7,349.2,216.5,349.2,210.5z M245.5,114.4l54.5,31c-10,1-20.6,1.9-25.9,2.2c-8.1,0.4-15.4-0.6-21.8-2.8c-9.3-3.3-16.5-9.3-21.5-17.9 c-6.2-10.8-10.5-18.7-13.3-23.8l11.3,3.9l-11.3-24.3l99.1,55c-2.7,0.4-5.4,1.2-7.8,2.4L245.5,114.4z M303.4,153.1 c3.9-18.4,27.5-12.6,27.5-12.6c-8.6-0.2-13.6,2.2-16.1,5.6c-3.7,5.1,0.9,9,0.9,9c-1.3-0.2-2.4-0.6-3.2-1.2c0,0.1,0,0.2,0,0.2 c2,7.1,7.8,9,7.8,9c-2.2,0.3-4.1,0.2-5.7-0.2c1.3,3,3,5.2,4.2,5.7c-5.2,0-7.9,1.2-9.9,2C304.8,167.8,301.7,161.1,303.4,153.1z M319.6,193.4c0,0-8.6,10.7-27,10.7c-1.1-4.2-0.7-8.4,0.3-12.1C298.7,195.8,307.5,198,319.6,193.4z M304,218.3 c7.9-1.8,18-6.2,27.6-17.1c0,0-1.1,11.8-10,23c-4-0.5-8.1-1.5-12-3.1C307.6,220.3,305.7,219.3,304,218.3z M378.4,208.7 c-1.1-2.9-1.6-8.7-1.6-8.7c6.6,0.6,14.6-2.1,14.6-2.1C386.1,204.4,378.4,208.7,378.4,208.7z\"/></svg></div>"
     "<div class=\"tag\">USB-host &#8596; WiFi bridge for Betaflight [" BRIDGE_VERSION "]</div>"
+    "<div class=\"card\"><h3>Boot Partition</h3><button onclick=\"fetch('/switch-ota',{method:'POST'}).then(r=>r.text()).then(t=>alert(t))\">Switch to OpenNeato (OTA 1)</button></div>"
     TAB_HTML
     "<div class=\"pane\" id=\"p-status\"><div class=\"card\"><table>"
     "<tr><td class=\"k\">FC (USB VCP)</td><td id=\"usb\">…</td></tr>"
@@ -416,6 +423,7 @@ static const char PAGE[] =
     "<tr><td class=\"k\">WiFi network</td><td><span id=\"sta\">…</span>"
     "<button class=\"sec ib\" type=\"button\" onclick=\"tab('wifi')\" title=\"WiFi settings\" aria-label=\"WiFi settings\">&#9881;</button></td></tr>"
     "<tr><td class=\"k\">Signal</td><td id=\"rssi\">…</td></tr>"
+    "<tr><td class=\"k\">CPU temperature</td><td id=\"cpu-temp\">—</td></tr>"
     "<tr><td class=\"k\">IP address</td><td id=\"ip\">…</td></tr>"
     "<tr><td class=\"k\">mDNS name</td><td id=\"host\">…</td></tr>"
     "<tr><td class=\"k\">TCP connect</td><td id=\"tcpurl\">…</td></tr>"
@@ -477,6 +485,7 @@ static const char PAGE[] =
     "$('gw').innerHTML=w.gw?'<code>'+w.gw+'</code>':'<span class=\\\"down\\\">—</span>';"
     "$('mask').innerHTML=w.netmask?'<code>'+w.netmask+'</code>':'<span class=\\\"down\\\">—</span>';"
     "$('ap').innerHTML=w.ap?'<span class=\\\"warn\\\">broadcasting (setup mode)</span>':'<span class=\\\"down\\\">off</span>';"
+    "$('cpu-temp').textContent = typeof s.cpu_temp_c === 'number' ? s.cpu_temp_c.toFixed(1) + ' °C' : '—';"
     "if(s.bat){$('batrow').style.display='';var b=s.bat;"
     "$('bat').innerHTML=b.present?(b.charging?'<span class=\\\"up\\\">charging</span> ':'')+'<code>'+(b.mv/1000).toFixed(2)+' V</code> <span class=\\\"'+(b.pct>=30?'up':'warn')+'\\\">'+b.pct+'%</span>':'<span class=\\\"down\\\">none</span>';}"
     "else $('bat').innerHTML='<span class=\\\"down\\\">—</span>';"
@@ -521,6 +530,32 @@ static const char PAGE[] =
 
 // Append src to dst as a JSON string body (no surrounding quotes), escaping the
 // characters JSON requires. Caller supplies the quotes. Truncates safely.
+
+
+static esp_err_t switch_ota_post_handler(httpd_req_t *req)
+{
+    const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
+    if (!next) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No spare OTA slot");
+        return ESP_FAIL;
+    }
+
+    esp_err_t err = esp_ota_set_boot_partition(next);
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to set boot partition");
+        return ESP_FAIL;
+    }
+
+    httpd_resp_set_type(req, "text/plain");
+    httpd_resp_sendstr(req, "Switching to OpenNeato and rebooting...");
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
+}
+
+
+
+
 static void json_escape(char *dst, size_t dst_len, const char *src)
 {
     size_t o = 0;
@@ -604,6 +639,12 @@ static esp_err_t status_get(httpd_req_t *req)
     char ssid_esc[200];
     json_escape(ssid_esc, sizeof(ssid_esc), w.ssid);
 
+    char temp_json[24] = "null";
+    float temp_c;
+      if (cpu_temperature_get(&temp_c) && isfinite(temp_c)) {
+         snprintf(temp_json, sizeof(temp_json), "%.1f", (double)temp_c);
+      }
+
     char slot[16];
     bool img_valid = true;
     ota_running_info(slot, sizeof(slot), &img_valid);
@@ -622,13 +663,14 @@ static esp_err_t status_get(httpd_req_t *req)
         "\"tcp\":{\"up\":%s,\"via\":\"%s\",\"port\":%d},"
         "\"wifi\":{\"state\":\"%s\",\"ap\":%s,\"ssid\":\"%s\",\"host\":\"%s.local\","
         "\"ip\":\"%s\",\"gw\":\"%s\",\"netmask\":\"%s\",\"rssi\":%d},"
+        "\"cpu_temp_c\":%s,"
         "\"ota\":{\"board\":\"%s\",\"slot\":\"%s\",\"valid\":%s}%s}",
         usb ? "true" : "false", vid, pid,
         in_dfu ? "true" : "false", in_dfu ? dfu.vid : 0, in_dfu ? dfu.pid : 0,
         (owner == BRIDGE_CLIENT_TCP || owner == BRIDGE_CLIENT_WS || owner == BRIDGE_CLIENT_BLE) ? "true" : "false",
         via, TCP_SERVER_PORT,
         state, w.ap_active ? "true" : "false", ssid_esc, bridge_mdns_hostname(),
-        w.ip, w.gw, w.netmask, w.rssi,
+        w.ip, w.gw, w.netmask, w.rssi, temp_json,
         ota_board_id(), slot, img_valid ? "true" : "false", bat);
 
     httpd_resp_set_type(req, "application/json");
@@ -718,7 +760,8 @@ static void register_routes(httpd_handle_t server, bool secure)
         { .uri = "/wifi",     .method = HTTP_POST, .handler = wifi_post  },
         { .uri = "/disconnect", .method = HTTP_POST, .handler = disconnect_post },
         { .uri = "/reboot",   .method = HTTP_POST, .handler = reboot_post },
-    };
+        { .uri = "/switch-ota",   .method = HTTP_POST, .handler = switch_ota_post_handler, .user_ctx  = NULL },
+   };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
         httpd_register_uri_handler(server, &routes[i]);
     }
@@ -734,7 +777,7 @@ static void start_http(void)
     cfg.server_port = 80;
     cfg.lru_purge_enable = true;   // free idle sockets so the page stays reachable
     cfg.stack_size = 8192;         // headroom for the blocking scan + JSON
-    cfg.max_uri_handlers = 18;     // routes + /update + /serial + /dfu/*
+    cfg.max_uri_handlers = 20;     // routes + /update + /serial + /dfu/*
 
     httpd_handle_t server = NULL;
     if (httpd_start(&server, &cfg) != ESP_OK) {
@@ -764,7 +807,7 @@ static void start_https(void)
     cfg.port_secure = 443;
     cfg.httpd.lru_purge_enable = true;
     cfg.httpd.stack_size = 10240;     // TLS handshake needs more headroom
-    cfg.httpd.max_uri_handlers = 18;
+    cfg.httpd.max_uri_handlers = 20;
 
     httpd_handle_t server = NULL;
     if (httpd_ssl_start(&server, &cfg) != ESP_OK) {

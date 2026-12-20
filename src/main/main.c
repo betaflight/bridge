@@ -33,7 +33,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
-
+#include "cpu_temperature.h"
 #include "bridge.h"
 #include "wifi.h"
 #include "tcp_server.h"
@@ -61,6 +61,11 @@ void app_main(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+
+    esp_err_t temp_err = cpu_temperature_start();
+    if (temp_err != ESP_OK) {
+         ESP_LOGW(TAG, "CPU temperature sensor unavailable: %s", esp_err_to_name(temp_err));
+}
 
 #if CONFIG_BRIDGE_ADC_VOLTAGE
     esp_err_t adc_err = adc_voltage_init();

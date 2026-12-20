@@ -3,6 +3,7 @@ idf_build_get_property(board BRIDGE_BOARD)
 idf_component_register(
     SRCS
         "main.c"
+        "cpu_temperature.c"
         "wifi.c"
         "tcp_server.c"
         "ble_serial.c"
@@ -30,6 +31,7 @@ idf_component_register(
     REQUIRES
         "${board}"                              # board.h, board_display.h, board peripherals
         esp_wifi
+        esp_driver_tsens
         bt
         esp_netif
         esp_event

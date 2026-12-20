@@ -5,4 +5,4 @@
 #define BOARD_NAME          "esp32s3-zero"
 
 // Onboard WS2812 NeoPixel — indicates FC/OTG-USB comms. (No separate WiFi LED.)
-#define BOARD_RGB_LED_GPIO  21
+#define BOARD_RGB_LED_GPIO  48

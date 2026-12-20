@@ -34,6 +34,7 @@ typedef struct {
 } vcp_usb_id_t;
 
 static const vcp_usb_id_t k_vcp_ids[] = {
+    { 0x2108, 0x780C }, // Neato Robot
     { 0x0403, 0x6001 },
     { 0x0483, 0x3256 },
     { 0x0483, 0x374E },
