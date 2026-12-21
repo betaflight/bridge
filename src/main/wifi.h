@@ -32,6 +32,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "esp_err.h"
 
 // Default SoftAP identity. Override at build time with -D.
 #ifndef WIFI_AP_SSID
@@ -60,6 +61,7 @@ typedef enum {
 typedef struct {
     wifi_sta_state_t state;
     bool ap_active;       // true if the fallback SoftAP is currently broadcasting
+    bool low_power;       // temporary modem-sleep mode; resets to false at boot
     char ssid[33];        // configured target SSID ("" if none)
     char ip[16];          // assigned IPv4 ("" unless connected)
     char gw[16];          // gateway ("" unless connected)
@@ -80,13 +82,18 @@ typedef struct {
 // Association happens asynchronously.
 void wifi_start(void);
 
-// Save station credentials to NVS and apply them live (no reboot): connects as
-// STA, keeping the AP up if it is currently broadcasting. Pass NULL/empty ssid
-// to clear creds, disconnect, and fall back to the setup AP.
+// Save station credentials to NVS and apply them live (no reboot): exits low
+// power and connects as STA, keeping the AP up if it is currently broadcasting.
+// Pass NULL/empty ssid to clear creds, disconnect, and fall back to the setup AP.
 void wifi_set_station(const char *ssid, const char *pass);
 
 // Snapshot the current station state for display.
 void wifi_sta_status(wifi_status_t *out);
+
+// Enable WiFi modem sleep for a station-only connection. Returns
+// ESP_ERR_INVALID_STATE unless the station is connected and the fallback AP is off.
+esp_err_t wifi_set_low_power(bool enabled);
+bool wifi_is_low_power(void);
 
 // Blocking scan for nearby networks. Fills up to max entries (deduped by SSID,
 // strongest first) and returns the count. Safe to call while the AP is serving

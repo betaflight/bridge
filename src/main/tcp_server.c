@@ -22,6 +22,7 @@
 #include "tcp_server.h"
 #include "ws_serial.h"
 #include "bridge.h"
+#include "wifi.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -198,6 +199,12 @@ static void tcp_accept_task(void *arg)
                 ESP_LOGW(TAG, "accept() failed: errno %d", errno);
                 continue;
             }
+            if (wifi_is_low_power()) {
+                const char *msg = "betaflight-bridge: low power mode; switch to full power in the web UI\r\n";
+                send(fd, msg, strlen(msg), 0);
+                close(fd);
+                continue;
+            }
             // Claim first: dropping the current client before knowing whether
             // this one can be served would lose both.
             if (!bridge_claim_unless_flashing(BRIDGE_CLIENT_TCP)) {
@@ -214,6 +221,13 @@ static void tcp_accept_task(void *arg)
             // just taken for this socket.
             const int prev = s_client;
             adopt_client(fd);   // a WS owner notices and drops itself
+            if (wifi_is_low_power()) {
+                close_client();
+                if (prev >= 0) {
+                    close(prev);
+                }
+                continue;
+            }
             if (prev >= 0) {
                 ESP_LOGI(TAG, "new client; dropped the previous TCP client");
                 close(prev);

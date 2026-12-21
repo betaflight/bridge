@@ -26,6 +26,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef enum {
     BLE_SERIAL_OFF = 0,
@@ -36,6 +37,10 @@ typedef enum {
 // Bring up the BLE host and start advertising. Call after wifi_start(): the
 // device name carries the WiFi station MAC suffix, as the mDNS hostname does.
 void ble_serial_start(void);
+
+// Suspend BLE advertising/connections in low-power mode, and resume them in
+// full-power mode.
+void ble_serial_set_enabled(bool enabled);
 
 // Send FC bytes to the subscribed BLE client (no-op if none). Called by the
 // single net TX pump while a BLE client owns the bridge.

@@ -24,6 +24,7 @@
 #include "tcp_server.h"
 #include "ble_serial.h"
 #include "fc_cli.h"
+#include "wifi.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -157,6 +158,12 @@ static void net_tx_task(void *arg)
 // away while the FC is being flashed still gets a reason.
 static esp_err_t ws_check_upgrade(httpd_req_t *req)
 {
+    if (wifi_is_low_power()) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_set_type(req, "text/plain");
+        httpd_resp_sendstr(req, "low power mode; switch to full power in the web UI");
+        return ESP_FAIL;
+    }
     if (bridge_is_flashing()) {
         ESP_LOGW(TAG, "refusing client: flashing the FC");
         httpd_resp_set_status(req, "503 Service Unavailable");
@@ -172,6 +179,9 @@ static esp_err_t ws_check_upgrade(httpd_req_t *req)
 // mid-upgrade, and an upgrade that fails cannot displace the current client.
 static esp_err_t ws_open(httpd_req_t *req)
 {
+    if (wifi_is_low_power()) {
+        return ESP_FAIL;
+    }
     // Allocate first: failing after the claim would leave the bridge owned by
     // a WebSocket client that has no session.
     ws_session_t *sess = malloc(sizeof(*sess));
@@ -184,6 +194,11 @@ static esp_err_t ws_open(httpd_req_t *req)
     // leaves the existing client alone.
     if (!bridge_claim_unless_flashing(BRIDGE_CLIENT_WS)) {
         ESP_LOGW(TAG, "refusing client: flashing the FC");
+        free(sess);
+        return ESP_FAIL;
+    }
+    if (wifi_is_low_power()) {
+        bridge_release(BRIDGE_CLIENT_WS);
         free(sess);
         return ESP_FAIL;
     }
@@ -208,6 +223,11 @@ static esp_err_t ws_open(httpd_req_t *req)
         httpd_sess_trigger_close(prev_hd, prev_fd);
     }
     s_secure = (req->user_ctx != NULL);   // set per-server at registration
+    if (wifi_is_low_power()) {
+        ws_drop();
+        httpd_sess_trigger_close(req->handle, new_fd);
+        return ESP_FAIL;
+    }
     ESP_LOGI(TAG, "client connected (fd %d, %s)", new_fd, s_secure ? "wss" : "ws");
     return ESP_OK;
 }

@@ -25,6 +25,7 @@
 #include "fc_cli.h"
 #include "hex_parser.h"
 #include "usb_cdc_host.h"
+#include "wifi.h"
 
 #include <inttypes.h>
 #include <stdarg.h>
@@ -783,11 +784,19 @@ static uint32_t form_value(const char *body, const char *key, uint32_t fallback)
 
 static esp_err_t start_post(httpd_req_t *req)
 {
+    if (wifi_is_low_power()) {
+        return send_error(req, "409 Conflict", "switch to full power before flashing the FC");
+    }
     if (xSemaphoreTake(s_job_lock, 0) != pdTRUE) {
         return send_error(req, "409 Conflict", "a flash is already running");
     }
 
     esp_err_t result = ESP_FAIL;
+
+    if (wifi_is_low_power()) {
+        send_error(req, "409 Conflict", "switch to full power before flashing the FC");
+        goto out;
+    }
 
     if (s_job.running) {
         send_error(req, "409 Conflict", "a flash is already running");

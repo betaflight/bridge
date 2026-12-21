@@ -20,6 +20,7 @@
  */
 
 #include "wifi.h"
+#include "ble_serial.h"
 #include "bridge_mdns.h"
 
 #include <string.h>
@@ -55,6 +56,7 @@ static wifi_sta_state_t  s_sta_state = WIFI_STA_IDLE;
 static bool              s_sta_configured;   // creds set => auto-connect on START
 static bool              s_sta_started;      // STA interface is up
 static bool              s_ap_active;        // SoftAP is broadcasting
+static bool              s_low_power;        // RAM-only; boot always starts full power
 static bool              s_ever_connected;   // got an IP at least once this boot
 static int               s_sta_retries;
 static char              s_sta_ssid[33];     // configured target
@@ -68,6 +70,17 @@ static int64_t            s_ap_off_at_us;     // AP may stop from this time
 
 static inline void lock(void)   { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static inline void unlock(void) { xSemaphoreGive(s_lock); }
+
+static void restore_full_power(void)
+{
+    bool was_low_power = wifi_is_low_power();
+    esp_err_t err = wifi_set_low_power(false);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "failed to restore full-power WiFi mode: %s", esp_err_to_name(err));
+    } else if (was_low_power) {
+        ble_serial_set_enabled(true);
+    }
+}
 
 // Paced background reconnect once the immediate retry burst is exhausted, so
 // a network that is down for minutes (router rebooting after a power blip) is
@@ -114,6 +127,7 @@ static void configure_ap_dhcp(esp_netif_t *ap);
 // the stored network is unreachable, so the web UI is always reachable.
 static void ensure_ap(void)
 {
+    restore_full_power();
     lock();
     bool already = s_ap_active;
     s_ap_active = true;
@@ -147,6 +161,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
             unlock();
             break;
         case WIFI_EVENT_STA_DISCONNECTED: {
+            // Modem sleep is only useful while the station link is up.
+            restore_full_power();
             // Decide under the lock, act after releasing it.
             enum { RETRY, RETRY_LATER, FALLBACK_AP, STOP } action;
             lock();
@@ -356,9 +372,8 @@ void wifi_start(void)
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    // Modem sleep (the default) drops multicast between DTIM beacons, so mDNS
-    // queries go unanswered for seconds at a time and browsers expire the
-    // bridge. The board is USB powered; keep the radio awake.
+    // Full power mode keeps multicast discovery responsive; Low power can
+    // enable modem sleep after the station has joined and the AP is off.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
     // Both interfaces exist up front: the STA must be present for scanning and
@@ -398,6 +413,7 @@ void wifi_start(void)
 
 void wifi_set_station(const char *ssid, const char *pass)
 {
+    restore_full_power();
     save_sta_creds(ssid, pass);
 
     if (ssid && ssid[0]) {
@@ -426,6 +442,7 @@ void wifi_sta_status(wifi_status_t *out)
     lock();
     out->state = s_sta_state;
     out->ap_active = s_ap_active;
+    out->low_power = s_low_power;
     strlcpy(out->ssid, s_sta_ssid, sizeof(out->ssid));
     strlcpy(out->ip, s_sta_ip, sizeof(out->ip));
     strlcpy(out->gw, s_sta_gw, sizeof(out->gw));
@@ -441,6 +458,34 @@ void wifi_sta_status(wifi_status_t *out)
             out->rssi = ap.rssi;
         }
     }
+}
+
+esp_err_t wifi_set_low_power(bool enabled)
+{
+    lock();
+    if (enabled && (s_sta_state != WIFI_STA_CONNECTED || s_ap_active)) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (s_low_power == enabled) {
+        unlock();
+        return ESP_OK;
+    }
+
+    esp_err_t err = esp_wifi_set_ps(enabled ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    if (err == ESP_OK) {
+        s_low_power = enabled;
+    }
+    unlock();
+    return err;
+}
+
+bool wifi_is_low_power(void)
+{
+    lock();
+    bool enabled = s_low_power;
+    unlock();
+    return enabled;
 }
 
 int wifi_scan(wifi_scan_ap_t *out, int max)

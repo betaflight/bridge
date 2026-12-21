@@ -40,6 +40,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #include "bridge.h"
+#include "wifi.h"
 
 #define TAG "ble_serial"
 
@@ -78,6 +79,8 @@ static volatile bool s_tx_subscribed;
 static volatile bool s_claimed;
 static volatile bool s_terminating;
 static volatile bool s_advertising;
+static volatile bool s_enabled = true;
+static volatile bool s_host_synced;
 
 static void advertise(void);
 
@@ -95,12 +98,21 @@ static void terminate(void)
 // the link rather than letting a late write claim it back.
 static bool claim(void)
 {
+    if (!s_enabled || wifi_is_low_power()) {
+        terminate();
+        return false;
+    }
     if (s_claimed) {
         return bridge_client_owner() == BRIDGE_CLIENT_BLE;
     }
     s_claimed = true;
     if (!bridge_claim_unless_flashing(BRIDGE_CLIENT_BLE)) {
         ESP_LOGW(TAG, "refusing client: flashing the FC");
+        terminate();
+        return false;
+    }
+    if (!s_enabled || wifi_is_low_power()) {
+        bridge_release(BRIDGE_CLIENT_BLE);
         terminate();
         return false;
     }
@@ -242,6 +254,10 @@ static int gap_event(struct ble_gap_event *event, void *arg)
 // goes in the scan response.
 static void advertise(void)
 {
+    if (!s_enabled) {
+        s_advertising = false;
+        return;
+    }
     struct ble_hs_adv_fields adv = {
         .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
         .uuids128 = &NUS_SVC,
@@ -274,6 +290,7 @@ static void advertise(void)
 
 static void on_sync(void)
 {
+    s_host_synced = true;
     ble_hs_util_ensure_addr(0);
     ble_hs_id_infer_auto(0, &s_own_addr_type);
     ble_gap_write_sugg_def_data_len(BLE_HCI_SET_DATALEN_TX_OCTETS_MAX, BLE_HCI_SET_DATALEN_TX_TIME_MAX);
@@ -321,6 +338,23 @@ void ble_serial_start(void)
         return;
     }
     nimble_port_freertos_init(host_task);
+}
+
+void ble_serial_set_enabled(bool enabled)
+{
+    s_enabled = enabled;
+    if (!enabled) {
+        terminate();
+        if (s_conn == BLE_HS_CONN_HANDLE_NONE && s_advertising) {
+            int rc = ble_gap_adv_stop();
+            if (rc != 0 && rc != BLE_HS_EALREADY) {
+                ESP_LOGW(TAG, "advertising stop failed: %d", rc);
+            }
+            s_advertising = false;
+        }
+    } else if (s_host_synced && s_conn == BLE_HS_CONN_HANDLE_NONE) {
+        advertise();
+    }
 }
 
 void ble_serial_send(const uint8_t *data, size_t len)
@@ -397,6 +431,11 @@ void ble_serial_poll(void)
 
 void ble_serial_start(void)
 {
+}
+
+void ble_serial_set_enabled(bool enabled)
+{
+    (void)enabled;
 }
 
 void ble_serial_kick(void)

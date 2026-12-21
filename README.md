@@ -404,6 +404,19 @@ the SoftAP comes back up automatically so you can reconfigure, and stops again
 30 s after the network is rejoined. Use *Forget* on
 the page to clear the stored network and return to AP-only setup mode.
 
+### Power modes
+
+The web UI's **Low power** mode is available only while connected to a WiFi
+station with the setup SoftAP off. It enables WiFi modem sleep, keeps the web
+UI reachable, reduces status polling to 10 seconds, pauses BLE advertising, and
+rejects FC bridge clients and FC flashing. Switch back to **Full power** before
+using the Betaflight app or flashing the FC. Low power is held in RAM only:
+rebooting always starts in Full power. The device does not enter CPU sleep, so
+the web UI can still respond, though WiFi requests may be slower. This does not
+disable the USB host or guarantee a particular current reduction. Use the
+station IP address in Low power mode; mDNS discovery can be delayed by modem
+sleep.
+
 ### Discovery (mDNS)
 
 The bridge announces itself on the local network so the app (or any Bonjour /

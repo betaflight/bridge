@@ -236,6 +236,9 @@ static const char PAGE[] =
     "button.sec{background:#222831;color:#e6e8ea;border:1px solid #2d333b}"
     ".msg{margin-top:.7rem;min-height:1.2rem;color:#9aa0a8}"
     ".msg:empty{margin-top:0;min-height:0}"
+    ".power-title{font-weight:700;margin-bottom:.5rem}"
+    ".power-buttons{display:flex;gap:.5rem}"
+    "button:disabled{opacity:.45;cursor:default}"
     ".lang{float:right;margin:0 0 .5rem;padding:.3rem .55rem;font-size:.72rem}"
     ".theme{float:right;margin:0 .4rem .5rem 0;padding:.3rem .55rem;font-size:.72rem}"
     "body.light{background:#f4f5f7;color:#20242a}"
@@ -266,7 +269,12 @@ static const char PAGE[] =
     "<tr><td class=\"k\">Gateway</td><td id=\"gw\">…</td></tr>"
     "<tr><td class=\"k\">Netmask</td><td id=\"mask\">…</td></tr>"
     "<tr><td class=\"k\">Access point</td><td id=\"ap\">…</td></tr>"
-    "</table></div></div>"
+    "</table></div><div class=\"card\"><div class=\"power-title\" id=\"power-title\">Power mode</div>"
+    "<div id=\"power\">…</div><div class=\"power-buttons\">"
+    "<button id=\"power-full\" onclick=\"powerSet('full')\">Full power</button>"
+    "<button id=\"power-low\" class=\"sec\" onclick=\"powerSet('low')\">Low power</button></div>"
+    "<div class=\"msg\" id=\"power-help\">Requires station WiFi with the setup AP off. Pauses the FC bridge and Bluetooth; reboot returns to Full power.</div>"
+    "<div class=\"msg\" id=\"power-msg\"></div></div></div>"
     "<div class=\"pane\" id=\"p-wifi\"><div class=\"card\"><h2>Join a WiFi network</h2>"
     "<label for=\"ssid\">Network</label>"
     "<select id=\"ssid\" onchange=\"pick()\"><option value=\"\">— scanning… —</option>"
@@ -356,8 +364,12 @@ static const char PAGE[] =
     "function upload(){var f=$('fw').files[0];if(!f){$('up').textContent=t('Pick a .bin file.','\\u8bf7\\u9009\\u62e9 .bin \\u6587\\u4ef6\\u3002');return}var x=new XMLHttpRequest();x.open('POST','/update');x.upload.onprogress=function(e){if(e.lengthComputable)$('up').textContent=t('Uploading ','\\u6b63\\u5728\\u4e0a\\u4f20 ')+Math.round(e.loaded/e.total*100)+'%'};x.onload=function(){$('up').textContent=x.status==200?t('Update OK. Rebooting, reconnect in about 10 seconds.','\\u66f4\\u65b0\\u6210\\u529f\\u3002\\u6b63\\u5728\\u91cd\\u542f\\uff0c\\u7ea6 10 \\u79d2\\u540e\\u91cd\\u65b0\\u8fde\\u63a5\\u3002'):t('Update failed: ','\\u66f4\\u65b0\\u5931\\u8d25\\uff1a')+x.responseText};x.onerror=function(){$('up').textContent=t('Upload connection lost.','\\u4e0a\\u4f20\\u8fde\\u63a5\\u5df2\\u65ad\\u5f00\\u3002')};x.send(f)}"
     "status();setInterval(status,2000);applyTheme();firmwareLang();applyLang();"
     "</script><script>"
-    "var $=function(i){return document.getElementById(i)},zh=localStorage.bridgeLang==='zh',light=localStorage.bridgeTheme==='light';"
+    "var $=function(i){return document.getElementById(i)},zh=localStorage.bridgeLang==='zh',light=localStorage.bridgeTheme==='light',statusPoller=null,statusPollMs=2000;"
     "function t(a,b){return zh?b:a}function put(id,text,kind){var e=$(id);e.className=(id==='ip'||id==='url'||id==='gw'||id==='mask'||id==='board'||id==='slot'?'mono ':'')+(kind||'');e.textContent=text}"
+    "function powerUI(s){var low=s.power.mode==='low',ready=s.wifi.state==='connected'&&!s.wifi.ap;$('power-title').textContent=t('Power mode','\\u7535\\u6e90\\u6a21\\u5f0f');$('power-full').textContent=t('Full power','\\u5168\\u529f\\u7387');$('power-low').textContent=t('Low power','\\u4f4e\\u529f\\u7387');$('power').textContent=t(low?'LOW POWER — web UI only':'FULL POWER',low?'\\u4f4e\\u529f\\u8017 — \\u4ec5\\u4fdd\\u7559\\u7f51\\u9875\\u754c\\u9762':'\\u5168\\u529f\\u7387');$('power-full').disabled=!low;$('power-low').disabled=low||!ready}"
+    "function syncStatusPolling(mode){var ms=mode==='low'?10000:2000;if(statusPollMs===ms)return;if(statusPoller)clearInterval(statusPoller);statusPollMs=ms;statusPoller=setInterval(status,ms)}"
+    "function powerSet(mode){$('power-msg').textContent=t('Changing power mode...','\\u6b63\\u5728\\u66f4\\u6539\\u7535\\u6e90\\u6a21\\u5f0f...');fetch('/power',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'mode='+mode}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});$('power-msg').textContent=t('Power mode changed.','\\u7535\\u6e90\\u6a21\\u5f0f\\u5df2\\u66f4\\u6539\\u3002');status()}).catch(function(e){$('power-msg').textContent=e.message||t('Request failed.','\\u8bf7\\u6c42\\u5931\\u8d25\\u3002')})}"
+    "var nativeFetch=window.fetch;window.fetch=function(input,init){var p=nativeFetch.call(window,input,init);if(input==='/status')p.then(function(r){r.clone().json().then(function(s){powerUI(s);syncStatusPolling(s.power.mode)}).catch(function(){})}).catch(function(){});return p};"
     "function theme(){document.body.classList.toggle('light',light);$('theme').textContent=light?'\\u263e':'\\u2600';$('theme').title=light?t('Dark theme','\\u6df1\\u8272\\u6a21\\u5f0f'):t('Light theme','\\u4eae\\u8272\\u6a21\\u5f0f');localStorage.bridgeTheme=light?'light':'dark'}"
     "function toggleTheme(){light=!light;theme()}function toggleLang(){zh=!zh;localStorage.bridgeLang=zh?'zh':'en';lang();fileChanged()}"
     "function lang(){var k=t(['FC (USB VCP)','Battery','App','WiFi network','Signal','IP address','Browser connect','Gateway','Netmask','Access point','Board','Firmware slot'],['FC (USB VCP)','\\u7535\\u6c60','\\u5e94\\u7528','WiFi \\u7f51\\u7edc','\\u4fe1\\u53f7','IP \\u5730\\u5740','\\u6d4f\\u89c8\\u5668\\u8fde\\u63a5','\\u7f51\\u5173','\\u5b50\\u7f51\\u63a9\\u7801','\\u70ed\\u70b9','\\u677f\\u5361','\\u56fa\\u4ef6\\u5206\\u533a']);document.querySelectorAll('.k').forEach(function(x,i){x.textContent=k[i]});document.querySelector('.tag').textContent=t('USB host / WiFi bridge for Betaflight ['+'" BRIDGE_VERSION "'+']','USB \\u4e3b\\u673a / Betaflight WiFi \\u7f51\\u6865 ['+'" BRIDGE_VERSION "'+']');var h=document.querySelectorAll('h2');h[0].textContent=t('Join a WiFi network','\\u52a0\\u5165 WiFi \\u7f51\\u7edc');h[1].textContent=t('Bridge firmware','\\u7f51\\u6865\\u56fa\\u4ef6');var l=document.querySelectorAll('label'),lt=t(['Network','SSID','Password'],['\\u7f51\\u7edc','SSID','\\u5bc6\\u7801']);lt.forEach(function(v,i){if(l[i])l[i].textContent=v});var b=document.querySelectorAll('.btns button'),bt=t(['Join network','Rescan','Forget','Upload & reboot'],['\\u52a0\\u5165\\u7f51\\u7edc','\\u91cd\\u65b0\\u626b\\u63cf','\\u5fd8\\u8bb0\\u7f51\\u7edc','\\u4e0a\\u4f20\\u5e76\\u91cd\\u542f']);bt.forEach(function(v,i){if(b[i])b[i].textContent=v});$('pass').placeholder=t('(blank for open networks)','(\\u5f00\\u653e\\u7f51\\u7edc\\u53ef\\u7559\\u7a7a)');var tt=t(['Status','WiFi','Bridge firmware','Flash FC'],['\\u72b6\\u6001','WiFi','\\u7f51\\u6865\\u56fa\\u4ef6','\\u5237\\u5199\\u98de\\u63a7']);tabIds.forEach(function(x,i){$('tb-'+x).textContent=tt[i]});$('lang').textContent=zh?'EN':'CN';fcLang();theme();scan();status()}"
@@ -370,7 +382,7 @@ static const char PAGE[] =
     "function upload(){var f=$('fw').files[0];if(!f){$('up').textContent=t('Select a .bin firmware image.','\\u8bf7\\u9009\\u62e9 .bin \\u56fa\\u4ef6\\u955c\\u50cf\\u3002');return}var x=new XMLHttpRequest();x.open('POST','/update');x.upload.onprogress=function(e){if(e.lengthComputable)$('up').textContent=t('Uploading ','\\u6b63\\u5728\\u4e0a\\u4f20 ')+Math.round(e.loaded/e.total*100)+'%'};x.onload=function(){$('up').textContent=x.status===200?t('Update complete. Rebooting...','\\u66f4\\u65b0\\u5b8c\\u6210\\uff0c\\u6b63\\u5728\\u91cd\\u542f...'):t('Update failed: ','\\u66f4\\u65b0\\u5931\\u8d25\\uff1a')+x.responseText};x.onerror=function(){$('up').textContent=t('Upload connection lost.','\\u4e0a\\u4f20\\u8fde\\u63a5\\u5df2\\u65ad\\u5f00\\u3002')};x.send(f)}"
     FLASH_CARD_JS
     TAB_JS
-    "lang();fileChanged();setInterval(status,2000);"
+    "lang();fileChanged();statusPoller=setInterval(status,statusPollMs);"
     "tabInit();"
     "</script></div></body></html>";
 #else
@@ -409,6 +421,9 @@ static const char PAGE[] =
     "button.sec{background:#222831;color:#e6e8ea;border:1px solid #2d333b}"
     ".msg{margin-top:.7rem;min-height:1.2rem;color:#9aa0a8}"
     ".msg:empty{margin-top:0;min-height:0}"
+    ".power-title{font-weight:700;margin-bottom:.5rem}"
+    ".power-buttons{display:flex;gap:.5rem}"
+    "button:disabled{opacity:.45;cursor:default}"
     FLASH_CARD_CSS
     TAB_CSS
     "</style></head><body><div class=\"wrap\">"
@@ -434,7 +449,13 @@ static const char PAGE[] =
     "</table>"
     "<div class=\"btns\"><button class=\"sec\" onclick=\"kick()\">Disconnect client</button>"
     "<button class=\"sec\" onclick=\"reboot()\">Restart bridge</button></div>"
-    "<div class=\"msg\" id=\"ctl\"></div></div></div>"
+    "<div class=\"msg\" id=\"ctl\"></div></div>"
+    "<div class=\"card\"><div class=\"power-title\" id=\"power-title\">Power mode</div>"
+    "<div id=\"power\">…</div><div class=\"power-buttons\">"
+    "<button id=\"power-full\" onclick=\"powerSet('full')\">Full power</button>"
+    "<button id=\"power-low\" class=\"sec\" onclick=\"powerSet('low')\">Low power</button></div>"
+    "<div class=\"msg\" id=\"power-help\">Requires station WiFi with the setup AP off. Pauses the FC bridge and Bluetooth; reboot returns to Full power.</div>"
+    "<div class=\"msg\" id=\"power-msg\"></div></div></div>"
     "<div class=\"pane\" id=\"p-wifi\"><div class=\"card\"><h2>Join a WiFi network</h2>"
     "<label for=\"ssid\">Network</label>"
     "<select id=\"ssid\" onchange=\"pick()\"><option value=\"\">— scanning… —</option>"
@@ -459,7 +480,11 @@ static const char PAGE[] =
     FLASH_CARD_HTML
     "</div>"
     "<script>"
-    "var $=function(i){return document.getElementById(i)};"
+    "var $=function(i){return document.getElementById(i)},statusPoller=null,statusPollMs=2000;"
+    "function powerUI(s){var low=s.power.mode==='low',ready=s.wifi.state==='connected'&&!s.wifi.ap;$('power').textContent=low?'LOW POWER — web UI only':'FULL POWER';$('power-full').disabled=!low;$('power-low').disabled=low||!ready}"
+    "function syncStatusPolling(mode){var ms=mode==='low'?10000:2000;if(statusPollMs===ms)return;if(statusPoller)clearInterval(statusPoller);statusPollMs=ms;statusPoller=setInterval(status,ms)}"
+    "function powerSet(mode){$('power-msg').textContent='Changing power mode...';fetch('/power',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'mode='+mode}).then(function(r){if(!r.ok)return r.text().then(function(m){throw new Error(m)});$('power-msg').textContent='Power mode changed.';status()}).catch(function(e){$('power-msg').textContent=e.message||'Request failed.'})}"
+    "var nativeFetch=window.fetch;window.fetch=function(input,init){var p=nativeFetch.call(window,input,init);if(input==='/status')p.then(function(r){r.clone().json().then(function(s){powerUI(s);syncStatusPolling(s.power.mode)}).catch(function(){})}).catch(function(){});return p};"
     "function pick(){$('manualwrap').style.display=$('ssid').value=='__manual__'?'block':'none'}"
     "function bars(r){return r>=-55?'\\u2588':r>=-67?'\\u2586':r>=-78?'\\u2584':'\\u2582'}"
     "function status(){fetch('/status').then(function(r){return r.json()}).then(function(s){"
@@ -523,7 +548,7 @@ static const char PAGE[] =
     "x.send(f)}"
     FLASH_CARD_JS
     TAB_JS
-    "status();setInterval(status,2000);scan();"
+    "statusPoller=setInterval(status,statusPollMs);status();scan();"
     "tabInit();"
     "</script></div></body></html>";
 #endif
@@ -664,14 +689,16 @@ static esp_err_t status_get(httpd_req_t *req)
         "\"wifi\":{\"state\":\"%s\",\"ap\":%s,\"ssid\":\"%s\",\"host\":\"%s.local\","
         "\"ip\":\"%s\",\"gw\":\"%s\",\"netmask\":\"%s\",\"rssi\":%d},"
         "\"cpu_temp_c\":%s,"
-        "\"ota\":{\"board\":\"%s\",\"slot\":\"%s\",\"valid\":%s}%s}",
+        "\"ota\":{\"board\":\"%s\",\"slot\":\"%s\",\"valid\":%s},"
+        "\"power\":{\"mode\":\"%s\"}%s}",
         usb ? "true" : "false", vid, pid,
         in_dfu ? "true" : "false", in_dfu ? dfu.vid : 0, in_dfu ? dfu.pid : 0,
         (owner == BRIDGE_CLIENT_TCP || owner == BRIDGE_CLIENT_WS || owner == BRIDGE_CLIENT_BLE) ? "true" : "false",
         via, TCP_SERVER_PORT,
         state, w.ap_active ? "true" : "false", ssid_esc, bridge_mdns_hostname(),
         w.ip, w.gw, w.netmask, w.rssi, temp_json,
-        ota_board_id(), slot, img_valid ? "true" : "false", bat);
+        ota_board_id(), slot, img_valid ? "true" : "false",
+        w.low_power ? "low" : "full", bat);
 
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, body, n);
@@ -722,6 +749,75 @@ static esp_err_t wifi_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
+static esp_err_t power_post(httpd_req_t *req)
+{
+    char buf[32];
+    if (req->content_len <= 0 || req->content_len >= (int)sizeof(buf)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid mode");
+        return ESP_FAIL;
+    }
+
+    int received = 0;
+    while (received < req->content_len) {
+        int n = httpd_req_recv(req, buf + received, req->content_len - received);
+        if (n <= 0) {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "incomplete request");
+            return ESP_FAIL;
+        }
+        received += n;
+    }
+    buf[received] = '\0';
+
+    char mode[8] = {0};
+    if (httpd_query_key_value(buf, "mode", mode, sizeof(mode)) != ESP_OK ||
+        (strcmp(mode, "low") != 0 && strcmp(mode, "full") != 0)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "mode must be low or full");
+        return ESP_FAIL;
+    }
+
+    bool low_power = strcmp(mode, "low") == 0;
+    if (low_power && bridge_is_flashing()) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "text/plain");
+        httpd_resp_sendstr(req, "cannot enter low power mode while flashing the FC");
+        return ESP_FAIL;
+    }
+
+    esp_err_t err = wifi_set_low_power(low_power);
+    if (err == ESP_ERR_INVALID_STATE) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "text/plain");
+        httpd_resp_sendstr(req, "low power mode requires a connected WiFi station and the setup access point off");
+        return ESP_FAIL;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "failed to change power mode: %s", esp_err_to_name(err));
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "could not change power mode");
+        return ESP_FAIL;
+    }
+
+    if (low_power && bridge_is_flashing()) {
+        esp_err_t restore_err = wifi_set_low_power(false);
+        if (restore_err != ESP_OK) {
+            ESP_LOGE(TAG, "failed to restore power mode after flash race: %s", esp_err_to_name(restore_err));
+        }
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_set_type(req, "text/plain");
+        httpd_resp_sendstr(req, "cannot enter low power mode while flashing the FC");
+        return ESP_FAIL;
+    }
+
+    if (low_power) {
+        tcp_server_kick();
+        ws_serial_kick();
+    }
+    ble_serial_set_enabled(!low_power);
+
+    ESP_LOGI(TAG, "web request set power mode to %s", mode);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
 static esp_err_t disconnect_post(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "web request to disconnect client");
@@ -758,6 +854,7 @@ static void register_routes(httpd_handle_t server, bool secure)
         { .uri = "/status",   .method = HTTP_GET,  .handler = status_get },
         { .uri = "/scan",     .method = HTTP_GET,  .handler = scan_get   },
         { .uri = "/wifi",     .method = HTTP_POST, .handler = wifi_post  },
+        { .uri = "/power",    .method = HTTP_POST, .handler = power_post },
         { .uri = "/disconnect", .method = HTTP_POST, .handler = disconnect_post },
         { .uri = "/reboot",   .method = HTTP_POST, .handler = reboot_post },
         { .uri = "/switch-ota",   .method = HTTP_POST, .handler = switch_ota_post_handler, .user_ctx  = NULL },
